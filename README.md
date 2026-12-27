@@ -53,3 +53,17 @@ ADD COLUMN IF NOT EXISTS is_paid BOOLEAN DEFAULT false;
 
 - Click "Admin" in top right
 - Password: `theresa`
+
+---
+
+## Supabase keepalive cron
+
+A daily Vercel Cron job calls `GET /api/keepalive` at 13:00 UTC so the free Supabase project stays active. The handler writes through the Supabase Data API (`POST /rest/v1/rpc/increment_keepalive`) using the existing server-side service role key.
+
+Required Vercel environment variables:
+
+- `CRON_SECRET` — Vercel sends this as `Authorization: Bearer <CRON_SECRET>`
+- `SUPABASE_SERVICE_ROLE_KEY` — already used by other server functions
+- `VITE_SUPABASE_URL` or `SUPABASE_URL` — same URL lookup as other server functions
+
+The SQL in `supabase/keepalive.sql` records the existing keepalive table and function. Do not re-apply it from this repository.
