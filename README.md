@@ -53,6 +53,12 @@ ADD COLUMN IF NOT EXISTS is_paid BOOLEAN DEFAULT false;
 
 Admin is the signed-in user whose email is listed in `settings.admin_emails`. The `profiles` table has no role column. After the RLS lockdown, the database checks that list through `current_user_is_admin()`; the Admin button is no longer based on a public read of `admin_emails`.
 
+## API notification lockdown (do not apply from the browser)
+
+`supabase/migrations/20270101020000_lock_down_order_notifications.sql` adds `orders.notified_at`, a service-role `claim_new_order_notification()` function, and bigint fixes for `place_order()` / `get_my_order()`. Apply that migration **before** deploying the matching API/frontend. This pull request does not apply the migration, merge, or deploy.
+
+New-order email and admin push now accept only `order_id`. The server loads the order, ignores caller-supplied recipients or content, and sends once if the order is less than 15 minutes old. Admin confirmation email and customer push require a Supabase access token and an admin user. Test push requires a signed-in user and sends only to that user's subscriptions. `GET /api/send-notification` still returns the public VAPID key.
+
 ## Database lockdown (do not apply from the browser)
 
 This repository now includes `supabase/migrations/20270101010000_lock_down_public_access.sql`. Apply it in the Supabase SQL editor, or with the CLI, **before** deploying the matching frontend. This pull request does not apply the migration, merge, or deploy.
