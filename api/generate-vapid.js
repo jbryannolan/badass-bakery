@@ -2,7 +2,8 @@
 // Then add the output as Vercel environment variables:
 //   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT
 
-const webpush = require('web-push');
+import webpush from 'web-push';
+
 const keys = webpush.generateVAPIDKeys();
 
 console.log('Add these to your Vercel environment variables:\n');
