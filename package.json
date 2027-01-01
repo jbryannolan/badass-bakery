@@ -2,24 +2,25 @@
   "name": "badass-bakery",
   "version": "2.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --experimental-default-type=module --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.39.7",
-    "@vercel/analytics": "^1.6.1",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "web-push": "^3.6.7"
+    "@supabase/supabase-js": "^2.121.0",
+    "@vercel/analytics": "^2.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^4.2.1",
-    "autoprefixer": "^10.4.18",
-    "postcss": "^8.4.35",
-    "tailwindcss": "^3.4.1",
-    "vite": "^5.1.4"
+    "@tailwindcss/postcss": "^4.3.5",
+    "@vitejs/plugin-react": "^6.4.0",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.6"
   }
 }

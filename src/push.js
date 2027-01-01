@@ -1,11 +1,11 @@
-export const sendPushNotification = async ({ title, body, url, admin_email }) => {
+export const sendPushNotification = async ({ title, body, url, admin_email, notify_admins, order_id }) => {
   try {
     const response = await fetch('/api/send-notification', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ title, body, url, admin_email }),
+      body: JSON.stringify({ title, body, url, admin_email, notify_admins, order_id }),
     });
 
     if (!response.ok) {

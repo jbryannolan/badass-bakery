@@ -442,6 +442,7 @@ function MenuItem({ item, onTapItem, formatPrice, isJustAdded }) {
 export default function App() {
   const [view, setView] = useState('menu');
   const [isAdmin, setIsAdmin] = useState(false);
+  const [userIsAdmin, setUserIsAdmin] = useState(false);
   const [adminEmails, setAdminEmails] = useState([]);
   const [items, setItems] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -532,9 +533,15 @@ export default function App() {
       if (user) {
         setCustomerEmail(user.email);
         loadUserProfile(user.id);
-        loadMyOrders(user.email);
+        loadMyOrders();
         checkPushStatus();
+        refreshAdminAccess(user);
         if (event === 'SIGNED_IN') setView('menu');
+      } else {
+        setUserIsAdmin(false);
+        setIsAdmin(false);
+        setOrders([]);
+        setAdminEmails([]);
       }
     });
 
@@ -552,7 +559,6 @@ export default function App() {
     setOrders(prev => {
       const target = prev.find(o => o.id === id);
       if (target) {
-        setIsAdmin(true);
         setView('orders');
         setSelectedOrder(target);
       }
@@ -565,7 +571,6 @@ export default function App() {
         const target = prev.find(o => o.id === id);
         if (target) {
           clearInterval(waitForOrders);
-          setIsAdmin(true);
           setView('orders');
           setSelectedOrder(target);
         }
@@ -582,14 +587,19 @@ export default function App() {
 
     const orderId = params.get('order');
     if (orderId) {
-      navigateToOrder(orderId);
+      supabase.auth.getSession().then(async ({ data: { session } }) => {
+        const admin = await refreshAdminAccess(session?.user ?? null);
+        if (admin) {
+          setIsAdmin(true);
+          navigateToOrder(orderId);
+        }
+      });
       return;
     }
 
     const confirmedId = params.get('confirmed');
     if (confirmedId) {
-      supabase.from('orders').select('*')
-        .eq('id', parseInt(confirmedId)).single()
+      supabase.rpc('get_my_order', { p_order_id: parseInt(confirmedId) })
         .then(({ data }) => { if (data) setConfirmationOrder(data); });
     }
   }, []);
@@ -603,8 +613,7 @@ export default function App() {
         // Customer confirmation deep-link
         const confirmedId = url.searchParams.get('confirmed');
         if (confirmedId) {
-          supabase.from('orders').select('*')
-            .eq('id', parseInt(confirmedId)).single()
+          supabase.rpc('get_my_order', { p_order_id: parseInt(confirmedId) })
             .then(({ data }) => { if (data) setConfirmationOrder(data); });
           return;
         }
@@ -612,7 +621,13 @@ export default function App() {
         // Admin order deep-link
         const orderId = url.searchParams.get('order');
         if (orderId) {
-          loadOrders().then(() => navigateToOrder(orderId));
+          supabase.auth.getSession().then(async ({ data: { session } }) => {
+            const admin = await refreshAdminAccess(session?.user ?? null);
+            if (admin) {
+              setIsAdmin(true);
+              navigateToOrder(orderId);
+            }
+          });
         }
       }
     };
@@ -638,7 +653,7 @@ export default function App() {
     setLoading(true);
     setError(null);
     try {
-      await Promise.all([loadItems(), loadOrders(), loadBlockedDates(), loadAdminEmail(), loadIsOpen(), loadAdminEmails(), loadMenuText()]);
+      await Promise.all([loadItems(), loadBlockedDates(), loadIsOpen(), loadMenuText()]);
     } catch (err) {
       console.error('Error loading data:', err);
       if (retryCount < 2) {
@@ -719,7 +734,31 @@ export default function App() {
     if (data?.value) setAdminEmails(data.value);
   };
 
-  const isUserAdmin = (email) => adminEmails.includes(email?.toLowerCase());
+  const refreshAdminAccess = async (user) => {
+    if (!user) {
+      setUserIsAdmin(false);
+      setIsAdmin(false);
+      setOrders([]);
+      return false;
+    }
+
+    const { data, error } = await supabase.rpc('current_user_is_admin');
+    if (error) {
+      console.error('Error checking admin access:', error);
+      setUserIsAdmin(false);
+      return false;
+    }
+
+    const admin = data === true;
+    setUserIsAdmin(admin);
+    if (admin) {
+      await Promise.all([loadItems(), loadOrders(), loadAdminEmail(), loadAdminEmails()]);
+    } else {
+      setIsAdmin(false);
+      setOrders([]);
+    }
+    return admin;
+  };
 
   const loadMenuText = async () => {
     const { data, error } = await supabase.from('settings').select('*').eq('key', 'menu_text').single();
@@ -885,9 +924,10 @@ export default function App() {
     }
   };
 
-  const loadMyOrders = async (email) => {
+  const loadMyOrders = async () => {
     setMyOrdersLoading(true);
-    const { data } = await supabase.from('orders').select('*').eq('customer_email', email).order('created_at', { ascending: false });
+    const { data, error } = await supabase.rpc('get_my_orders');
+    if (error) console.error('Error loading my orders:', error);
     setMyOrders(data || []);
     setMyOrdersLoading(false);
   };
@@ -914,6 +954,9 @@ export default function App() {
     setCurrentUser(null);
     setUserProfile(null);
     setMyOrders([]);
+    setUserIsAdmin(false);
+    setIsAdmin(false);
+    setOrders([]);
     setCustomerEmail('');
     setCustomerName('');
     setCustomerPhone('');
@@ -1043,11 +1086,18 @@ export default function App() {
       is_paid: false
     };
 
-    const { data: inserted, error } = await supabase
-      .from('orders')
-      .insert(orderData)
-      .select('id')
-      .single();
+    const { data: inserted, error } = await supabase.rpc('place_order', {
+      payload: {
+        customer_name: orderData.customer_name,
+        customer_email: orderData.customer_email,
+        customer_phone: orderData.customer_phone,
+        requested_date: orderData.requested_date,
+        fulfillment_type: orderData.fulfillment_type,
+        delivery_address: orderData.delivery_address,
+        items: orderItems,
+        note: orderData.note,
+      },
+    });
 
     if (error) {
       console.error('Error submitting order:', error);
@@ -1057,16 +1107,16 @@ export default function App() {
     }
 
     // Send confirmation emails (don't block on this)
-    sendOrderEmails({ ...orderData, admin_email: adminEmail }).catch(err => console.error('Email error:', err));
+    const placedOrder = { ...orderData, ...(inserted || {}), items: inserted?.items || orderItems, total: inserted?.total ?? orderData.total };
+    sendOrderEmails(placedOrder).catch(err => console.error('Email error:', err));
 
-    // Send push notification to all admins with deep link to this order
-    const orderUrl = inserted?.id ? `/?order=${inserted.id}` : '/';
-    for (const email of adminEmails) {
+    if (inserted?.id) {
       sendPushNotification({
         title: '🫏 New Order!',
-        body: `${orderData.customer_name} - ${formatPrice(orderData.total)}`,
-        url: orderUrl,
-        admin_email: email,
+        body: `${placedOrder.customer_name} - ${formatPrice(placedOrder.total)}`,
+        url: `/?order=${inserted.id}`,
+        notify_admins: true,
+        order_id: inserted.id,
       }).catch(err => console.error('Push error:', err));
     }
 
@@ -1075,10 +1125,10 @@ export default function App() {
       supabase.from('profiles').upsert(
         { id: currentUser.id, name: customerName.trim() || null, phone: customerPhone.trim() || null },
         { onConflict: 'id' }
-      ).then(() => loadMyOrders(currentUser.email));
+      ).then(() => loadMyOrders());
     }
 
-    setLastOrder({ ...orderData, items: orderItems });
+    setLastOrder({ ...placedOrder, items: placedOrder.items || orderItems });
     setCart([]);
     setCustomerName('');
     setCustomerEmail('');
@@ -1427,16 +1477,16 @@ export default function App() {
             {!isAdmin && (
               currentUser
                 ? <div className="flex items-center gap-2">
-                    <button onClick={() => { setView('my-orders'); loadMyOrders(currentUser.email); }} className="text-purple-400 text-sm hover:text-purple-300">
+                    <button onClick={() => { setView('my-orders'); loadMyOrders(); }} className="text-purple-400 text-sm hover:text-purple-300">
                       {userProfile?.name ? userProfile.name.split(' ')[0] : currentUser.email.split('@')[0]}
                     </button>
                     <button onClick={handleSignOut} className="text-gray-400 text-xs hover:text-white">Sign out</button>
                   </div>
                 : <button onClick={() => setView('customer-login')} className="text-purple-400 text-sm hover:text-purple-300">Sign in</button>
             )}
-            {!isAdmin && currentUser && isUserAdmin(currentUser.email) && (
+            {!isAdmin && currentUser && userIsAdmin && (
               <button
-                onClick={() => { setIsAdmin(true); setView('orders'); }}
+                onClick={() => { setIsAdmin(true); setView('orders'); loadOrders(); }}
                 className="text-sm bg-purple-700 hover:bg-purple-600 px-3 py-1 rounded"
               >
                 Admin
@@ -1953,7 +2003,7 @@ export default function App() {
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-bold text-white text-xl">Order History</h3>
               <button
-                onClick={() => loadMyOrders(currentUser.email)}
+                onClick={() => loadMyOrders()}
                 disabled={myOrdersLoading}
                 className="text-gray-400 hover:text-white text-sm disabled:opacity-50"
               >
