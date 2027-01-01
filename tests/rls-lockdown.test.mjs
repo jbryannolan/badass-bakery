@@ -43,6 +43,8 @@ describe('RLS lockdown migration', () => {
     assert.doesNotMatch(app, /\.from\('orders'\)\s*\.insert/);
     assert.match(app, /supabase\.rpc\('get_my_orders'/);
     assert.match(app, /supabase\.rpc\('current_user_is_admin'/);
+    assert.match(app, /sendOrderEmails\(inserted\.id\)/);
+    assert.match(app, /kind: 'new_order'/);
   });
 });
 

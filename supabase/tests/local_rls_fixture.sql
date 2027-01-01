@@ -48,7 +48,7 @@ as $$
 $$;
 
 create table public.items (
-  id serial primary key,
+  id bigserial primary key,
   name text not null,
   description text,
   emoji text,
@@ -60,7 +60,7 @@ create table public.items (
 );
 
 create table public.orders (
-  id serial primary key,
+  id bigserial primary key,
   customer_name text,
   customer_email text,
   customer_phone text,

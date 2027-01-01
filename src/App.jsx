@@ -852,12 +852,7 @@ export default function App() {
   const sendTestPush = async () => {
     if (!currentUser) return;
     setPushTestSent(false);
-    await sendPushNotification({
-      title: '🫏 Test Notification',
-      body: 'Push notifications are working!',
-      url: '/',
-      admin_email: currentUser.email,
-    });
+    await sendPushNotification({ kind: 'test' });
     setPushTestSent(true);
     setTimeout(() => setPushTestSent(false), 3000);
   };
@@ -1108,14 +1103,10 @@ export default function App() {
 
     // Send confirmation emails (don't block on this)
     const placedOrder = { ...orderData, ...(inserted || {}), items: inserted?.items || orderItems, total: inserted?.total ?? orderData.total };
-    sendOrderEmails(placedOrder).catch(err => console.error('Email error:', err));
-
     if (inserted?.id) {
+      sendOrderEmails(inserted.id).catch(err => console.error('Email error:', err));
       sendPushNotification({
-        title: '🫏 New Order!',
-        body: `${placedOrder.customer_name} - ${formatPrice(placedOrder.total)}`,
-        url: `/?order=${inserted.id}`,
-        notify_admins: true,
+        kind: 'new_order',
         order_id: inserted.id,
       }).catch(err => console.error('Push error:', err));
     }
@@ -1172,12 +1163,10 @@ export default function App() {
 
     // Notify customer when order is confirmed
     if (nextStatus === 'confirmed' && order.customer_email) {
-      sendConfirmationEmail(order).catch(err => console.error('Confirmation email error:', err));
+      sendConfirmationEmail(orderId).catch(err => console.error('Confirmation email error:', err));
       sendPushNotification({
-        title: 'Your order is confirmed! ✅',
-        body: `Pay ${formatPrice(order.total)} via Venmo @Theresa-Ulrich-5`,
-        url: `/?confirmed=${orderId}`,
-        admin_email: order.customer_email,
+        kind: 'order_confirmed',
+        order_id: orderId,
       }).catch(err => console.error('Customer push error:', err));
     }
 

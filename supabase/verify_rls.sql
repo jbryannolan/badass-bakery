@@ -150,6 +150,7 @@ where (n.nspname, p.proname) in (
   ('public', 'get_my_orders'),
   ('public', 'get_my_order'),
   ('public', 'current_user_is_admin'),
+  ('public', 'claim_new_order_notification'),
   ('public', 'increment_keepalive'),
   ('private', 'is_admin')
 )
@@ -167,6 +168,7 @@ where routine_schema in ('public', 'private')
     'get_my_orders',
     'get_my_order',
     'current_user_is_admin',
+    'claim_new_order_notification',
     'increment_keepalive',
     'is_admin'
   )
@@ -190,3 +192,26 @@ select
     then 'FAIL: service_role cannot execute increment_keepalive'
     else 'PASS: keepalive RPC remains service_role only'
   end as keepalive_rpc_check;
+
+select
+  case
+    when has_function_privilege('anon', 'public.claim_new_order_notification(bigint)', 'EXECUTE')
+      or has_function_privilege('authenticated', 'public.claim_new_order_notification(bigint)', 'EXECUTE')
+    then 'FAIL: client roles can claim order notifications'
+    when not has_function_privilege('service_role', 'public.claim_new_order_notification(bigint)', 'EXECUTE')
+    then 'FAIL: service_role cannot claim order notifications'
+    else 'PASS: claim_new_order_notification is service_role only'
+  end as claim_notification_check;
+
+select
+  case
+    when exists (
+      select 1
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public'
+        and p.proname = 'get_my_order'
+        and pg_get_function_identity_arguments(p.oid) = 'p_order_id bigint'
+    ) then 'PASS: get_my_order uses bigint'
+    else 'FAIL: get_my_order is not using bigint'
+  end as get_my_order_bigint_check;

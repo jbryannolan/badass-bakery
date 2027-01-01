@@ -1,11 +1,21 @@
-export const sendPushNotification = async ({ title, body, url, admin_email, notify_admins, order_id }) => {
+import { supabase } from './supabase';
+
+async function authHeaders() {
+  const { data: { session } } = await supabase.auth.getSession();
+  const headers = { 'Content-Type': 'application/json' };
+  if (session?.access_token) {
+    headers.Authorization = `Bearer ${session.access_token}`;
+  }
+  return headers;
+}
+
+export const sendPushNotification = async (payload) => {
   try {
+    const needsAuth = payload?.kind === 'test' || payload?.kind === 'order_confirmed';
     const response = await fetch('/api/send-notification', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ title, body, url, admin_email, notify_admins, order_id }),
+      headers: needsAuth ? await authHeaders() : { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     });
 
     if (!response.ok) {
